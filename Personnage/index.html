@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Le Voleur de l'Ombre</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0d0d1a;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    canvas { display: block; }
+
+    /* ── Titre ── */
+    #game-title {
+      position: fixed;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(140, 100, 255, 0.75);
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      z-index: 10;
+      pointer-events: none;
+      transition: opacity 0.4s;
+    }
+
+    /* ── Panneau histoire ── */
+    #story-panel {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 0 32px 32px;
+      background: linear-gradient(to top, rgba(10, 10, 22, 0.97) 55%, transparent);
+      z-index: 10;
+      transition: opacity 0.4s;
+    }
+
+    #story-text {
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 15px;
+      line-height: 1.7;
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 20px;
+      min-height: 60px;
+      letter-spacing: 0.01em;
+    }
+
+    #story-text .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      background: rgba(140, 100, 255, 0.8);
+      vertical-align: middle;
+      margin-left: 2px;
+      animation: blink 0.7s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    #choices {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+      pointer-events: none;
+    }
+    #choices.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .choice-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.72);
+      padding: 10px 22px;
+      border-radius: 24px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(8px);
+      letter-spacing: 0.03em;
+      transform: translateY(6px);
+      transition: background 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.3s;
+    }
+
+    #choices.visible .choice-btn {
+      transform: translateY(0);
+    }
+
+    .choice-btn:hover {
+      background: rgba(140, 100, 255, 0.22);
+      border-color: rgba(140, 100, 255, 0.55);
+      color: #fff;
+      box-shadow: 0 0 16px rgba(140, 100, 255, 0.28);
+    }
+
+    /* Résultat final */
+    #story-panel.victory #story-text {
+      color: #b8ffb8;
+    }
+    #story-panel.victory .choice-btn {
+      border-color: rgba(100, 220, 120, 0.4);
+    }
+    #story-panel.victory .choice-btn:hover {
+      background: rgba(80, 200, 100, 0.2);
+      border-color: rgba(100, 220, 120, 0.7);
+      box-shadow: 0 0 16px rgba(80, 200, 100, 0.3);
+    }
+
+    #story-panel.death #story-text {
+      color: #ffb8b8;
+    }
+    #story-panel.death .choice-btn {
+      border-color: rgba(220, 80, 80, 0.4);
+    }
+    #story-panel.death .choice-btn:hover {
+      background: rgba(200, 60, 60, 0.2);
+      border-color: rgba(220, 80, 80, 0.7);
+      box-shadow: 0 0 16px rgba(200, 60, 60, 0.3);
+    }
+
+    /* Indicateur auto-avance */
+    #auto-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      height: 2px;
+      background: rgba(140, 100, 255, 0.6);
+      width: 0%;
+      z-index: 20;
+      transition: none;
+    }
+
+    /* Loader */
+    #loader {
+      position: fixed;
+      inset: 0;
+      background: #0d0d1a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      z-index: 100;
+      transition: opacity 0.7s ease;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+
+    .spinner {
+      width: 38px;
+      height: 38px;
+      border: 2px solid rgba(140, 100, 255, 0.2);
+      border-top-color: rgba(140, 100, 255, 0.9);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #loader p {
+      color: rgba(255, 255, 255, 0.35);
+      font-size: 12px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+
+<div id="loader"><div class="spinner"></div><p>Chargement…</p></div>
+<div id="auto-bar"></div>
+<div id="game-title">Le Voleur de l'Ombre</div>
+
+<div id="story-panel">
+  <div id="story-text"></div>
+  <div id="choices"></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ─── Scène ────────────────────────────────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0d0d1a, 0.055);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 1.6, 4.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.body.appendChild(renderer.domElement);
+
+// ─── Contrôles ────────────────────────────────────────────────────────────────
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1, 0);
+controls.enablePan = false;
+controls.minDistance = 2.5;
+controls.maxDistance = 8;
+controls.minPolarAngle = 0.3;
+controls.maxPolarAngle = Math.PI / 2;
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+
+// ─── Lumières ─────────────────────────────────────────────────────────────────
+const ambient = new THREE.AmbientLight(0x8888bb, 0.6);
+scene.add(ambient);
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.5);
+keyLight.position.set(3, 6, 4);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.setScalar(2048);
+keyLight.shadow.camera.near = 0.5;
+keyLight.shadow.camera.far = 20;
+keyLight.shadow.camera.left = -5;
+keyLight.shadow.camera.right = 5;
+keyLight.shadow.camera.top = 6;
+keyLight.shadow.camera.bottom = -2;
+keyLight.shadow.radius = 3;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0x6644cc, 0.8);
+fillLight.position.set(-4, 3, -3);
+scene.add(fillLight);
+
+const rimLight = new THREE.DirectionalLight(0xaa88ff, 0.5);
+rimLight.position.set(0, 2, -5);
+scene.add(rimLight);
+
+const torch1 = new THREE.PointLight(0xff8833, 2.5, 6);
+torch1.position.set(-1.8, 0.9, -0.5);
+scene.add(torch1);
+
+const torch2 = new THREE.PointLight(0xff8833, 2.5, 6);
+torch2.position.set(1.8, 0.9, -0.5);
+scene.add(torch2);
+
+// ─── Décor ────────────────────────────────────────────────────────────────────
+const platformGeo = new THREE.CylinderGeometry(2.8, 2.8, 0.18, 32);
+const platformMat = new THREE.MeshStandardMaterial({ color: 0x1a1a2e, roughness: 0.85, metalness: 0.1 });
+const platform = new THREE.Mesh(platformGeo, platformMat);
+platform.receiveShadow = true;
+platform.position.y = -0.09;
+scene.add(platform);
+
+const ringGeo = new THREE.TorusGeometry(2.8, 0.04, 8, 64);
+const ringMat = new THREE.MeshStandardMaterial({
+  color: 0x7755cc, emissive: 0x7755cc, emissiveIntensity: 1.2, roughness: 0.2,
+});
+const ring = new THREE.Mesh(ringGeo, ringMat);
+ring.rotation.x = -Math.PI / 2;
+ring.position.y = 0.01;
+scene.add(ring);
+
+const pillarGeo = new THREE.CylinderGeometry(0.08, 0.1, 1.2, 8);
+const pillarMat = new THREE.MeshStandardMaterial({ color: 0x14142a, roughness: 0.9 });
+[[-1.9, 0.6, -1.0], [1.9, 0.6, -1.0], [0, 0.6, -2.2]].forEach(([x, y, z]) => {
+  const p = new THREE.Mesh(pillarGeo, pillarMat);
+  p.position.set(x, y, z);
+  p.castShadow = true;
+  p.receiveShadow = true;
+  scene.add(p);
+
+  const orbGeo = new THREE.SphereGeometry(0.1, 12, 12);
+  const orbMat = new THREE.MeshStandardMaterial({ color: 0x9966ff, emissive: 0x9966ff, emissiveIntensity: 2 });
+  const orb = new THREE.Mesh(orbGeo, orbMat);
+  orb.position.set(x, y + 0.65, z);
+  scene.add(orb);
+});
+
+const particleCount = 120;
+const positions = new Float32Array(particleCount * 3);
+for (let i = 0; i < particleCount; i++) {
+  const angle = Math.random() * Math.PI * 2;
+  const r = 0.4 + Math.random() * 2.0;
+  positions[i*3] = Math.cos(angle) * r;
+  positions[i*3+1] = Math.random() * 3.5;
+  positions[i*3+2] = Math.sin(angle) * r;
+}
+const particleGeo = new THREE.BufferGeometry();
+particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+const particleMat = new THREE.PointsMaterial({ color: 0x9977ff, size: 0.04, transparent: true, opacity: 0.7, sizeAttenuation: true });
+const particles = new THREE.Points(particleGeo, particleMat);
+scene.add(particles);
+
+const starCount = 800;
+const starPositions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  starPositions[i*3]   = (Math.random() - 0.5) * 80;
+  starPositions[i*3+1] = Math.random() * 40;
+  starPositions[i*3+2] = (Math.random() - 0.5) * 80;
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.08, transparent: true, opacity: 0.5 })));
+
+// ─── Suivi du regard ──────────────────────────────────────────────────────────
+const mouse = new THREE.Vector2();
+window.addEventListener('mousemove', e => {
+  mouse.x = (e.clientX / innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+});
+
+let headBone = null;
+const headLookQuat = new THREE.Quaternion();
+
+// ─── Personnage ───────────────────────────────────────────────────────────────
+let mixer, currentAction = null;
+const actions = {};
+
+const loader = new GLTFLoader();
+loader.load('Character%20Animated.glb', (gltf) => {
+  const model = gltf.scene;
+  model.traverse(child => {
+    if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+  });
+  scene.add(model);
+
+  mixer = new THREE.AnimationMixer(model);
+  gltf.animations.forEach(clip => {
+    actions[clip.name] = mixer.clipAction(clip);
+  });
+
+  // Trouver l'os de la tête
+  model.traverse(child => {
+    if (child.isBone && child.name.toLowerCase().includes('head')) {
+      headBone = child;
+    }
+  });
+
+  document.getElementById('loader').classList.add('hidden');
+  goTo('start');
+
+}, undefined, err => console.error(err));
+
+function playAnimation(key) {
+  const next = actions[key];
+  if (!next) return;
+  if (currentAction) currentAction.fadeOut(0.3);
+  next.reset().fadeIn(0.3).play();
+  currentAction = next;
+}
+
+// ─── Histoire ─────────────────────────────────────────────────────────────────
+const STORY = {
+  start: {
+    anim: 'CharacterArmature|Idle',
+    text: 'Tu es Kael, Voleur de l\'Ombre. Seul devant les portes de la Forteresse Maudite, tu dois t\'emparer du Cristal Noir avant l\'aube. Le vent siffle entre les pierres noires.',
+    choices: [
+      { label: 'Entrer discrètement', next: 'stealth' },
+      { label: 'Foncer à l\'intérieur', next: 'rush' },
+    ],
+  },
+
+  stealth: {
+    anim: 'CharacterArmature|Walk',
+    text: 'Tu te faufilles dans le couloir sombre, pas à pas, en retenant ton souffle. Soudain, quelque chose brille faiblement au pied d\'un pilier…',
+    choices: [
+      { label: 'Ramasser l\'objet', next: 'pickup' },
+      { label: 'Ignorer et avancer', next: 'guard_encounter' },
+    ],
+  },
+
+  rush: {
+    anim: 'CharacterArmature|Run',
+    text: 'Tu sprintes dans le couloir ! Tes bottes claquent sur la pierre froide. Un garde se retourne, surpris par le fracas…',
+    autoNext: { next: 'hit_from_rush', delay: 2200 },
+  },
+
+  hit_from_rush: {
+    anim: 'CharacterArmature|RecieveHit',
+    text: 'Trop tard. Un coup de crosse t\'atteint à l\'épaule. Tu chancelles, la douleur irradie dans tout ton bras. Tu dois réagir.',
+    choices: [
+      { label: 'Contre-attaquer !', next: 'attack_dagger' },
+      { label: 'Plonger en avant', next: 'roll_then_guard' },
+    ],
+  },
+
+  pickup: {
+    anim: 'CharacterArmature|PickUp',
+    text: 'Une dague elfique, ciselée de runes lumineuses. Elle vibre dans ta main comme si elle t\'attendait depuis toujours. Tu la glisses dans ta ceinture.',
+    choices: [
+      { label: 'Continuer vers la salle du Cristal', next: 'guard_encounter' },
+    ],
+  },
+
+  guard_encounter: {
+    anim: 'CharacterArmature|Attacking_Idle',
+    text: 'À l\'entrée de la salle du Cristal, un garde colossal te défie du regard. Il dégaine lentement sa lame. « Personne ne passe. »',
+    choices: [
+      { label: 'Attaquer avec la lame', next: 'attack_dagger' },
+      { label: 'Frapper au corps à corps', next: 'punch' },
+      { label: 'Esquiver et contourner', next: 'roll_dodge' },
+    ],
+  },
+
+  attack_dagger: {
+    anim: 'CharacterArmature|Dagger_Attack',
+    text: 'Ta lame file comme un éclair argenté ! Elle tranche l\'air avec un sifflement aigu. Le garde recule, stupéfait par ta vitesse.',
+    choices: [
+      { label: 'Enchaîner une seconde frappe', next: 'attack_dagger2' },
+      { label: 'Reculer et observer', next: 'guard_counter' },
+    ],
+  },
+
+  attack_dagger2: {
+    anim: 'CharacterArmature|Dagger_Attack2',
+    text: 'Une frappe, deux frappes — l\'enchaînement est parfait. Le garde s\'effondre dans un cliquetis d\'armure, faisant trembler le sol de pierre.',
+    choices: [
+      { label: 'Saisir le Cristal Noir', next: 'victory' },
+    ],
+  },
+
+  punch: {
+    anim: 'CharacterArmature|Punch',
+    text: 'Ton poing percute le casque avec un bruit sourd — CLANG ! Le garde tangue… mais il tient debout, furieux et humilié.',
+    choices: [
+      { label: 'Sortir la lame', next: 'attack_dagger' },
+      { label: 'Roulade !', next: 'roll_dodge' },
+    ],
+  },
+
+  guard_counter: {
+    anim: 'CharacterArmature|RecieveHit_Attacking',
+    text: 'Le garde saisit ta fenêtre de faiblesse ! Son poing blindé t\'arrache l\'équilibre. Tu absorbes le choc de justesse, les dents serrées.',
+    choices: [
+      { label: 'Riposter avec rage', next: 'attack_dagger2' },
+      { label: 'Rouler en arrière', next: 'roll_dodge' },
+    ],
+  },
+
+  roll_then_guard: {
+    anim: 'CharacterArmature|Roll',
+    text: 'Tu plonges en avant dans une roulade parfaite, passant sous les jambes du garde ébahi. Tu te retrouves derrière lui, à l\'entrée de la grande salle.',
+    choices: [
+      { label: 'Foncer vers le Cristal', next: 'guard_encounter' },
+    ],
+  },
+
+  roll_dodge: {
+    anim: 'CharacterArmature|Roll',
+    text: 'Ta roulade te propulse derrière le garde qui cherche encore tes yeux dans le vide. Un sourire froid se dessine sous ton masque.',
+    choices: [
+      { label: 'Frapper dans le dos', next: 'attack_dagger2' },
+      { label: 'Fuir !', next: 'death_flee' },
+    ],
+  },
+
+  victory: {
+    anim: 'CharacterArmature|Idle',
+    outcome: 'victory',
+    text: 'Le Cristal Noir pulse dans ta main — froid et vivant à la fois. Tu ressors de la Forteresse Maudite sous les dernières étoiles. La légende de Kael grandit encore.',
+    choices: [
+      { label: 'Recommencer l\'aventure', next: 'start' },
+    ],
+  },
+
+  death_flee: {
+    anim: 'CharacterArmature|Death',
+    outcome: 'death',
+    text: 'Dans ta fuite précipitée, ton pied glisse sur la pierre mouillée. Tu t\'effondres. Les gardes t\'encerclent lentement. La Forteresse garde ses secrets.',
+    choices: [
+      { label: 'Recommencer', next: 'start' },
+    ],
+  },
+};
+
+// ─── Moteur narratif ──────────────────────────────────────────────────────────
+const storyPanel = document.getElementById('story-panel');
+const storyText  = document.getElementById('story-text');
+const choicesEl  = document.getElementById('choices');
+const autoBar    = document.getElementById('auto-bar');
+
+let typewriterTimeout = null;
+let autoTimeout = null;
+
+function goTo(nodeId) {
+  const node = STORY[nodeId];
+  if (!node) return;
+
+  // Nettoyer les timers précédents
+  clearTimeout(typewriterTimeout);
+  clearTimeout(autoTimeout);
+
+  // Classe d'outcome
+  storyPanel.className = '';
+  if (node.outcome) storyPanel.classList.add(node.outcome);
+
+  // Masquer les choix
+  choicesEl.classList.remove('visible');
+  choicesEl.innerHTML = '';
+
+  // Jouer l'animation
+  playAnimation(node.anim);
+
+  // Effet typewriter
+  typewriter(node.text, () => {
+    if (node.autoNext) {
+      // Barre de progression auto-avance
+      startAutoBar(node.autoNext.delay, () => goTo(node.autoNext.next));
+    } else {
+      buildChoices(node.choices);
+    }
+  });
+}
+
+function typewriter(text, onDone) {
+  storyText.innerHTML = '';
+  let i = 0;
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  storyText.appendChild(cursor);
+
+  function tick() {
+    if (i < text.length) {
+      storyText.insertBefore(document.createTextNode(text[i]), cursor);
+      i++;
+      typewriterTimeout = setTimeout(tick, i < 30 ? 22 : 18);
+    } else {
+      cursor.remove();
+      onDone();
+    }
+  }
+  tick();
+}
+
+function buildChoices(choices) {
+  choices.forEach((c, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.textContent = c.label;
+    btn.style.transitionDelay = `${idx * 60}ms`;
+    btn.addEventListener('click', () => goTo(c.next));
+    choicesEl.appendChild(btn);
+  });
+  requestAnimationFrame(() => choicesEl.classList.add('visible'));
+}
+
+function startAutoBar(duration, onDone) {
+  autoBar.style.transition = 'none';
+  autoBar.style.width = '0%';
+  requestAnimationFrame(() => {
+    autoBar.style.transition = `width ${duration}ms linear`;
+    autoBar.style.width = '100%';
+  });
+  autoTimeout = setTimeout(() => {
+    autoBar.style.transition = 'none';
+    autoBar.style.width = '0%';
+    onDone();
+  }, duration);
+}
+
+// ─── Boucle de rendu ──────────────────────────────────────────────────────────
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const delta   = clock.getDelta();
+  const elapsed = clock.getElapsedTime();
+
+  if (mixer) mixer.update(delta);
+
+  // Regard vers le curseur (appliqué après le mixer)
+  if (headBone) {
+    const yaw   =  mouse.x * 0.45;
+    const pitch = -mouse.y * 0.25;
+    const targetQuat = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(pitch, yaw, 0, 'YXZ')
+    );
+    headLookQuat.slerp(targetQuat, 0.06);
+    headBone.quaternion.multiply(headLookQuat);
+  }
+
+  controls.update();
+
+  const flicker = 1 + Math.sin(elapsed * 7.3) * 0.3 + Math.sin(elapsed * 13.1) * 0.15;
+  torch1.intensity = 2.5 * flicker;
+  torch2.intensity = 2.5 * (1 + Math.sin(elapsed * 6.7 + 1) * 0.3);
+  ringMat.emissiveIntensity = 0.9 + Math.sin(elapsed * 1.5) * 0.3;
+  particles.rotation.y = elapsed * 0.08;
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// ─── Resize ───────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
